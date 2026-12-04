@@ -10,8 +10,17 @@ import {
 
 import { useState } from 'react';
 import { useFonts, Inter_700Bold } from '@expo-google-fonts/inter';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
+import { 
+  Gesture,
+  GestureDetector,
+  GestureHandlerRootView,
+} from 'react-native-gesture-handler';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withTiming,
+  runOnJS,
+} from 'react-native-reanimated';
 
 
 // COLORS
@@ -27,18 +36,50 @@ const COLORS = {
 // TASK COMPONENT
 
 function TaskItem({ task, onDelete }) {
+  const translateX = useSharedValue(0);
+
+  const gesture = Gesture.Pan()
+    .activeOffsetX(-10)
+    .failOffsetY([-10, 10])
+    .maxPointers(1)
+
+    .onUpdate(event => {
+      translateX.value = Math.min(0, event.translationX);
+    })
+
+    .onEnd(() => {
+      if (translateX.value < -50) {
+        translateX.value = withTiming(
+          -1000,
+          { duration: 200 },
+          finished => {
+            if (finished) {
+              runOnJS(onDelete)(task.id);
+            }
+          }
+        );
+      } else {
+        translateX.value = withTiming(0);
+      }
+    })
+    .onFinalize((event, success) => {
+      if (!success) {
+        translateX.value = withTiming(0);
+      }
+    });
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
+
   return (
-    <Swipeable
-      friction={1}
-      rightThreshold={170}
-      overshootRight={false}
-      renderRightActions={() => (
-        <View style={styles.deleteBackground} />
-      )}
-      onSwipeableOpen={() => onDelete(task.id)}
-    >
-      <Text style={styles.task}>{task.text}</Text>
-    </Swipeable>
+    <View style={styles.taskWrapper}>
+      <GestureDetector gesture={gesture}>
+        <Animated.View style={animatedStyle}>
+          <Text style={styles.task}>{task.text}</Text>
+        </Animated.View>
+      </GestureDetector>
+    </View>
   );
 }
 
@@ -95,24 +136,24 @@ export default function App() {
       <Pressable
         style={({ pressed }) => [
           styles.button,
-          pressed && styles.buttonPressed,
-        ]}
-        onPress={addTask}
-      >
+          pressed && styles.buttonPressed,]}
+        onPress={addTask}>
         <Text style={styles.buttonText}>
           stack on the fucking tasks
         </Text>
       </Pressable>
 
-      <View style={styles.taskList}>
+      <ScrollView
+        style={styles.taskList}  
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled">
         {tasks.map(task => (
-          <TaskItem
+          <TaskItem      
             key={task.id}
             task={task}
-            onDelete={deleteTask}
-          />
+            onDelete={deleteTask}/>
         ))}
-      </View>
+      </ScrollView>
 
     </GestureHandlerRootView>
   );
@@ -168,6 +209,7 @@ const styles = StyleSheet.create({
   },
 
   taskList: {
+    flex: 1,
     width: '100%',
     marginTop: 20,
   },
@@ -182,6 +224,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: COLORS.border,
   },
+
+  taskWrapper: {
+  backgroundColor: COLORS.danger,
+  overflow: 'hidden',
+},
 
   deleteBackground: {
     width: '100%',

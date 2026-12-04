@@ -8,19 +8,34 @@ import {
   ScrollView,
 } from 'react-native';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useFonts, Inter_700Bold } from '@expo-google-fonts/inter';
-import { 
+
+import {
   Gesture,
   GestureDetector,
   GestureHandlerRootView,
 } from 'react-native-gesture-handler';
+
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
   runOnJS,
 } from 'react-native-reanimated';
+
+
+// TYPES
+
+type Task = {
+  id: string;
+  text: string;
+};
+
+type TaskItemProps = {
+  task: Task;
+  onDelete: (id: string) => void;
+};
 
 
 // COLORS
@@ -30,12 +45,15 @@ const COLORS = {
   text: '#111111',
   border: '#E5E5E5',
   danger: '#b51414',
+  snackbar: "#000000c5"
 };
+
+const UNDO_DELAY = 2000;
 
 
 // TASK COMPONENT
 
-function TaskItem({ task, onDelete }) {
+function TaskItem({ task, onDelete }: TaskItemProps) {
   const translateX = useSharedValue(0);
 
   const gesture = Gesture.Pan()
@@ -62,6 +80,7 @@ function TaskItem({ task, onDelete }) {
         translateX.value = withTiming(0);
       }
     })
+
     .onFinalize((event, success) => {
       if (!success) {
         translateX.value = withTiming(0);
@@ -88,7 +107,10 @@ function TaskItem({ task, onDelete }) {
 
 export default function App() {
   const [taskInput, setTaskInput] = useState('');
-  const [tasks, setTasks] = useState([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+
+  const [pendingDelete, setPendingDelete] =
+    useState<string | null>(null);
 
   const [fontsLoaded] = useFonts({ Inter_700Bold });
 
@@ -109,9 +131,37 @@ export default function App() {
     setTaskInput('');
   };
 
-  const deleteTask = (id) => {
-    setTasks(prev => prev.filter(task => task.id !== id));
+  const deleteTask = (id: string) => {
+    if (pendingDelete !== null) {
+      setTasks(prev =>
+        prev.filter(task => task.id !== pendingDelete)
+      );
+    }
+
+    setPendingDelete(id);
   };
+
+  const undoDelete = () => {
+    setPendingDelete(null);
+  };
+
+
+  // DEFERRED DELETION
+
+  useEffect(() => {
+    if (pendingDelete === null) return;
+
+    const timer = setTimeout(() => {
+      setTasks(prev =>
+        prev.filter(task => task.id !== pendingDelete)
+      );
+
+      setPendingDelete(null);
+    }, UNDO_DELAY);
+
+    return () => clearTimeout(timer);
+
+  }, [pendingDelete]);
 
 
   // INTERFACE
@@ -136,24 +186,48 @@ export default function App() {
       <Pressable
         style={({ pressed }) => [
           styles.button,
-          pressed && styles.buttonPressed,]}
-        onPress={addTask}>
+          pressed && styles.buttonPressed,
+        ]}
+        onPress={addTask}
+      >
         <Text style={styles.buttonText}>
           stack on the fucking tasks
         </Text>
       </Pressable>
 
       <ScrollView
-        style={styles.taskList}  
+        style={styles.taskList}
+        contentContainerStyle={styles.taskListContent}
         showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled">
-        {tasks.map(task => (
-          <TaskItem      
-            key={task.id}
-            task={task}
-            onDelete={deleteTask}/>
-        ))}
+        keyboardShouldPersistTaps="handled"
+      >
+        {tasks
+          .filter(task => task.id !== pendingDelete)
+          .map(task => (
+            <TaskItem
+              key={task.id}
+              task={task}
+              onDelete={deleteTask}
+            />
+          ))}
       </ScrollView>
+
+
+      {/* UNDO SNACKBAR */}
+
+      {pendingDelete !== null && (
+        <View style={styles.snackbar}>
+          <Pressable
+            onPress={undoDelete}
+            hitSlop={10}
+          >
+            <Text style={styles.undoText}>
+              UNDO
+            </Text>
+          </Pressable>
+
+        </View>
+      )}
 
     </GestureHandlerRootView>
   );
@@ -214,6 +288,10 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
 
+  taskListContent: {
+    paddingBottom: 100,
+  },
+
   task: {
     backgroundColor: COLORS.background,
     color: COLORS.text,
@@ -226,14 +304,23 @@ const styles = StyleSheet.create({
   },
 
   taskWrapper: {
-  backgroundColor: COLORS.danger,
-  overflow: 'hidden',
-},
-
-  deleteBackground: {
-    width: '100%',
     backgroundColor: COLORS.danger,
+    overflow: 'hidden',
+  },
+
+  snackbar: {
+    bottom: 35,
+    backgroundColor: COLORS.snackbar,
     borderRadius: 8,
+    padding: 18,
+    alignItems: 'center',
+  },
+
+
+  undoText: {
+    color: COLORS.background,
+    fontSize: 14,
+    fontWeight: '700',
   },
 });
 

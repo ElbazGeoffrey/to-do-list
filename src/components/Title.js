@@ -13,6 +13,7 @@ const styles = StyleSheet.create({
     color: '#0A0A0A',       
     letterSpacing: -0.8,   
     lineHeight: 38,       
-  },});
+  },
+});
 
 export default Title;
